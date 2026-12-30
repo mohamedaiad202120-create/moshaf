@@ -340,6 +340,7 @@
     var h = location.hash.replace(/^#\/?/, "");
     var parts = h.split("/").filter(Boolean);
     var view = $("#view");
+    view.className = "";
     window.scrollTo(0, 0);
 
     if (parts[0] === "surah" && parts[1]) {
@@ -528,6 +529,7 @@
 
   // ---------- surah ----------
   function renderSurah(view, n, ayah) {
+    view.className = "reading";
     setBar("", "", { back: true, font: true });
     setTab("quran");
     view.innerHTML = '<p class="pad muted center">جاري التحميل…</p>';

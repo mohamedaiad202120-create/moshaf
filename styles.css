@@ -50,6 +50,7 @@ button{font-family:inherit;font-size:inherit;color:inherit;background:none;borde
 
 /* ---- layout ---- */
 #view{padding:14px 14px 24px;max-width:720px;margin:0 auto;outline:none}
+#view.reading{padding-bottom:calc(150px + var(--safe-b))}
 .pad{padding:18px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
 .sec-title{font-size:13px;color:var(--muted);margin:20px 4px 8px;font-weight:600}
