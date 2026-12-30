@@ -48,6 +48,13 @@
     { id: "husary", name: "محمود خليل الحصري", surah: "https://cdn.mp3quran.net/audio/mahmoud-husary/r1/", ayah: "https://everyayah.com/data/Husary_128kbps/" }
   ];
 
+  var THEMES = [
+    { id: "paper", name: "ورق دافي", sw: "#f4f1e9" },
+    { id: "soft", name: "أبيض هادي", sw: "#fafaf8" },
+    { id: "green", name: "أخضر فاتح", sw: "#eaf1ea" },
+    { id: "dark", name: "ليلي", sw: "#0d1512" }
+  ];
+
   var SAMPLES = [1, 108, 112, 113, 114]; // سور محمّلة داخل التطبيق
   var PRACTICE = [1, 103, 108, 110, 112, 113, 114];
 
@@ -55,7 +62,7 @@
   var DEF = {
     settings: {
       city: "disuq", lat: 31.1325, lon: 30.6475, cityName: "دسوق",
-      method: "Egyptian", adhan: true, theme: "light", font: 30, reciter: "alafasy", tajweed: true
+      method: "Egyptian", adhan: true, theme: "paper", font: 30, reciter: "alafasy", tajweed: true, dim: 0
     },
     lastRead: null
   };
@@ -65,7 +72,12 @@
     try {
       var raw = JSON.parse(localStorage.getItem(LS_KEY) || "{}");
       return {
-        settings: Object.assign({}, DEF.settings, raw.settings || {}),
+        settings: (function (s) {
+          if (s.theme === "light") s.theme = "soft";
+          if (s.theme === "sepia") s.theme = "paper";
+          if (!s.theme) s.theme = "paper";
+          return s;
+        })(Object.assign({}, DEF.settings, raw.settings || {})),
         lastRead: raw.lastRead || null
       };
     } catch (e) { return JSON.parse(JSON.stringify(DEF)); }
@@ -542,15 +554,34 @@
         (n !== 1 && n !== 9 ? '<div class="basmala">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>' : '') +
         '<div class="mushaf" id="mushaf">' + body + '</div>' +
         legend +
+        '<div class="rd-tools"><span class="tj-key">الخلفية</span>' +
+          '<span class="swatches">' + THEMES.map(function (t) {
+            return '<button class="swatch' + (S.settings.theme === t.id ? ' on' : '') + '" data-th="' + t.id + '" style="--sw:' + t.sw + '" aria-label="' + t.name + '"></button>';
+          }).join("") + '</span>' +
+        '</div>' +
         '<div class="rd-tools">' +
+          '<button class="chip" id="dimDown">إضاءة −</button>' +
+          '<button class="chip" id="dimUp">إضاءة +</button>' +
           '<button class="chip' + (tjOn ? ' on' : '') + '" id="tjBtn">تلوين التجويد</button>' +
           '<button class="chip" id="playSurah">▶ استمع للسورة</button>' +
-          '<button class="chip" id="prevS">السورة السابقة</button>' +
-          '<button class="chip" id="nextS">السورة التالية</button>' +
+          '<button class="chip" id="prevS">السابق</button>' +
+          '<button class="chip" id="nextS">التالي</button>' +
         '</div>' +
         '<p class="note center">اضغط على أي آية تسمعها. التلاوة تتحمّل مرة واحدة وتفضل على جهازك.</p>';
 
       var mushaf = $("#mushaf");
+      var sw = view.querySelectorAll("[data-th]");
+      for (var si = 0; si < sw.length; si++) {
+        sw[si].addEventListener("click", function () {
+          S.settings.theme = this.getAttribute("data-th"); save(); applyTheme(); render();
+        });
+      }
+      function setDim(delta) {
+        var d = Math.max(0, Math.min(0.45, Math.round(((S.settings.dim || 0) + delta) * 100) / 100));
+        S.settings.dim = d; save(); applyDim();
+      }
+      $("#dimDown").addEventListener("click", function () { setDim(0.06); });
+      $("#dimUp").addEventListener("click", function () { setDim(-0.06); });
       $("#tjBtn").addEventListener("click", function () {
         S.settings.tajweed = !S.settings.tajweed; save();
         render();
@@ -663,12 +694,11 @@
       '<div class="switch"><span>صوت الأذان عند الوقت</span><button class="toggle' + (S.settings.adhan ? " on" : "") + '" id="tgAdhan"></button></div>' +
       '<div class="switch"><span>تلوين أحكام التجويد</span><button class="toggle' + (S.settings.tajweed ? " on" : "") + '" id="tgTaj"></button></div>' +
       '<div class="field"><label>حجم خط المصحف</label><input type="range" id="rgFont" min="22" max="46" step="1" value="' + S.settings.font + '"></div>' +
-      '<div class="switch"><span>مظهر القراءة</span>' +
-        '<span class="sizes">' +
-          '<button class="chip' + (S.settings.theme === "light" ? " on" : "") + '" data-th="light">أبيض</button>' +
-          '<button class="chip' + (S.settings.theme === "sepia" ? " on" : "") + '" data-th="sepia">سيبيا</button>' +
-          '<button class="chip' + (S.settings.theme === "dark" ? " on" : "") + '" data-th="dark">ليلي</button>' +
-        '</span></div>' +
+      '<div class="switch"><span>خلفية القراءة</span>' +
+        '<span class="sizes">' + THEMES.map(function (t) {
+          return '<button class="chip' + (S.settings.theme === t.id ? " on" : "") + '" data-th="' + t.id + '">' + t.name + '</button>';
+        }).join("") + '</span></div>' +
+      '<div class="field"><label>خفوت الإضاءة (لو الشاشة بتتعب عينك)</label><input type="range" id="rgDim" min="0" max="45" step="3" value="' + Math.round((S.settings.dim || 0) * 100) + '"></div>' +
       '<p class="note">كل حاجة هنا بتشتغل على الجهاز. المواقيت فلكية، والقرآن والتلاوة محفوظين بعد أول تحميل.</p>';
 
     sheet.hidden = false;
@@ -698,6 +728,9 @@
     });
     $("#tgAdhan").addEventListener("click", function () {
       S.settings.adhan = !S.settings.adhan; save(); this.classList.toggle("on", S.settings.adhan);
+    });
+    $("#rgDim").addEventListener("input", function () {
+      S.settings.dim = (+this.value) / 100; save(); applyDim();
     });
     $("#rgFont").addEventListener("input", function () {
       S.settings.font = +this.value; save();
@@ -896,9 +929,16 @@
   }
 
   // ---------- theme / install / boot ----------
+  function applyDim() {
+    var el = document.getElementById("dim");
+    if (!el) { el = document.createElement("div"); el.id = "dim"; el.className = "dim"; document.body.appendChild(el); }
+    el.style.opacity = String(S.settings.dim || 0);
+  }
+
   function applyTheme() {
     document.documentElement.setAttribute("data-theme", S.settings.theme);
     document.documentElement.style.setProperty("--qsize", S.settings.font + "px");
+    applyDim();
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", S.settings.theme === "dark" ? "#0d1512" : "#0f3b33");
   }
