@@ -55,7 +55,7 @@
   var DEF = {
     settings: {
       city: "disuq", lat: 31.1325, lon: 30.6475, cityName: "دسوق",
-      method: "Egyptian", adhan: true, theme: "sepia", font: 28, reciter: "alafasy"
+      method: "Egyptian", adhan: true, theme: "light", font: 30, reciter: "alafasy", tajweed: true
     },
     lastRead: null
   };
@@ -434,6 +434,86 @@
     }
   }
 
+
+  // ---------- تلوين التجويد ----------
+  var MARKSET = {};
+  "\u064B\u064C\u064D\u064E\u064F\u0650\u0651\u0652\u0653\u0654\u0655\u0656\u0657\u0658\u0659\u065A\u065B\u065C\u065D\u065E\u065F\u0670\u06E1\u06E2\u06E5\u06E6".split("").forEach(function (c) { MARKSET[c] = 1; });
+  var LETTER = /[\u0621-\u064A\u0671]/;
+  var TANWEEN = { "\u064B": 1, "\u064C": 1, "\u064D": 1 };
+  var SUKUN = { "\u0652": 1, "\u06E1": 1 };
+  var SHADDA = "\u0651", MADDAH = "\u0653";
+  var IDGHAM = "ينمو" + "لر", IKHFA = "صذثكجشقسدطزفتضظ", IZHAR = "ءهعحغخ";
+
+  function annotateAyah(txt) {
+    var cl = [], i = 0;
+    while (i < txt.length) {
+      var c = txt.charAt(i);
+      if (LETTER.test(c)) {
+        var j = i + 1, m = "";
+        while (j < txt.length && MARKSET[txt.charAt(j)]) { m += txt.charAt(j); j++; }
+        cl.push({ ch: c, m: m, raw: txt.slice(i, j), cls: null });
+        i = j;
+      } else {
+        cl.push({ ch: c, m: "", raw: c, sep: true, cls: null });
+        i++;
+      }
+    }
+    function nextLetter(from) {
+      for (var k = from + 1; k < cl.length; k++) {
+        if (!cl[k].sep && LETTER.test(cl[k].ch)) return k;
+      }
+      return -1;
+    }
+    for (var k = 0; k < cl.length; k++) {
+      var x = cl[k];
+      if (x.sep) continue;
+      var mk = x.m, hasSukunMark = false, hasTanween = false, hasVowel = false, hasShadda = mk.indexOf(SHADDA) >= 0;
+      for (var q = 0; q < mk.length; q++) {
+        var ch2 = mk.charAt(q);
+        if (SUKUN[ch2]) hasSukunMark = true;
+        if (TANWEEN[ch2]) hasTanween = true;
+        if (ch2 === "\u064E" || ch2 === "\u064F" || ch2 === "\u0650") hasVowel = true;
+      }
+      if (hasTanween) hasVowel = true;
+      var sakin = hasSukunMark || (!hasVowel && !hasShadda);
+      var nk = nextLetter(k), nch = nk >= 0 ? cl[nk].ch : "";
+
+      // غنة: نون أو ميم مشددة
+      if ((x.ch === "ن" || x.ch === "م") && hasShadda) { x.cls = "gn"; continue; }
+      // قلقلة: ق ط ب ج د ساكنة، أو منوّنة في آخر الآية
+      if ("قطبجد".indexOf(x.ch) >= 0 && (sakin || (hasTanween && !nch))) { x.cls = "ql"; continue; }
+      // أحكام النون الساكنة والتنوين
+      if ((x.ch === "ن" && sakin) || hasTanween) {
+        if (!nch) continue;
+        if (nch === "ب") x.cls = "qb";
+        else if (IDGHAM.indexOf(nch) >= 0) { x.cls = "dg"; if (!cl[nk].cls) cl[nk].cls = "dg"; }
+        else if (IZHAR.indexOf(nch) >= 0) { continue; }
+        else if (IKHFA.indexOf(nch) >= 0) x.cls = "kh";
+        continue;
+      }
+      // أحكام الميم الساكنة
+      if (x.ch === "م" && sakin && nch) {
+        if (nch === "ب") x.cls = "ks";
+        else if (nch === "م") { x.cls = "dm"; if (!cl[nk].cls) cl[nk].cls = "dm"; }
+        continue;
+      }
+      // مد
+      if (mk.indexOf(MADDAH) >= 0) { x.cls = "md"; continue; }
+      if ("اوي".indexOf(x.ch) >= 0 && !hasVowel && nch && "ءأإآؤئ".indexOf(nch) >= 0) { x.cls = "md"; }
+    }
+    var out = "";
+    for (var z = 0; z < cl.length; z++) {
+      var c2 = cl[z];
+      out += c2.cls ? '<span class="tj tj-' + c2.cls + '">' + c2.raw + "</span>" : c2.raw;
+    }
+    return out;
+  }
+
+  var TJ_LEGEND = [
+    ["gn", "غنة"], ["dg", "إدغام"], ["kh", "إخفاء"], ["qb", "إقلاب"],
+    ["ql", "قلقلة"], ["md", "مد"]
+  ];
+
   // ---------- surah ----------
   function renderSurah(view, n, ayah) {
     setBar("", "", { back: true, font: true });
@@ -444,16 +524,26 @@
       if (!s) { go("#/quran"); return; }
       setBar("سورة " + s.name, s.count + " آية · " + (s.type === "Medinan" ? "مدنية" : "مكية"), { back: true, font: true });
       var body = "";
+      var tjOn = !!S.settings.tajweed;
       for (var i = 0; i < s.ayat.length; i++) {
-        body += '<span class="ay" data-a="' + (i + 1) + '">' + s.ayat[i] +
+        var txt = tjOn ? annotateAyah(s.ayat[i]) : s.ayat[i];
+        body += '<span class="ay" data-a="' + (i + 1) + '">' + txt +
           '<span class="num">' + arNum(i + 1) + '</span></span> ';
+      }
+      var legend = "";
+      if (tjOn) {
+        legend = '<div class="tj-legend">' + TJ_LEGEND.map(function (x) {
+          return '<span class="tj-key"><i class="dot tj-' + x[0] + '"></i>' + x[1] + '</span>';
+        }).join("") + '</div>';
       }
       view.innerHTML =
         '<div class="surah-head"><div class="sn">سورة ' + s.name + '</div>' +
           '<div class="ss">' + (s.type === "Medinan" ? "مدنية" : "مكية") + ' · ' + s.count + ' آية</div></div>' +
         (n !== 1 && n !== 9 ? '<div class="basmala">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>' : '') +
         '<div class="mushaf" id="mushaf">' + body + '</div>' +
+        legend +
         '<div class="rd-tools">' +
+          '<button class="chip' + (tjOn ? ' on' : '') + '" id="tjBtn">تلوين التجويد</button>' +
           '<button class="chip" id="playSurah">▶ استمع للسورة</button>' +
           '<button class="chip" id="prevS">السورة السابقة</button>' +
           '<button class="chip" id="nextS">السورة التالية</button>' +
@@ -461,6 +551,10 @@
         '<p class="note center">اضغط على أي آية تسمعها. التلاوة تتحمّل مرة واحدة وتفضل على جهازك.</p>';
 
       var mushaf = $("#mushaf");
+      $("#tjBtn").addEventListener("click", function () {
+        S.settings.tajweed = !S.settings.tajweed; save();
+        render();
+      });
       $("#playSurah").addEventListener("click", function () { playSurah(n); });
       $("#prevS").addEventListener("click", function () { if (n > 1) go("#/surah/" + (n - 1)); });
       $("#nextS").addEventListener("click", function () { if (n < 114) go("#/surah/" + (n + 1)); });
@@ -567,10 +661,11 @@
       '<div class="field"><label>طريقة حساب المواقيت</label><select id="selMethod">' + methOpts + '</select></div>' +
       '<div class="field"><label>القارئ</label><select id="selReciter">' + recOpts + '</select></div>' +
       '<div class="switch"><span>صوت الأذان عند الوقت</span><button class="toggle' + (S.settings.adhan ? " on" : "") + '" id="tgAdhan"></button></div>' +
+      '<div class="switch"><span>تلوين أحكام التجويد</span><button class="toggle' + (S.settings.tajweed ? " on" : "") + '" id="tgTaj"></button></div>' +
       '<div class="field"><label>حجم خط المصحف</label><input type="range" id="rgFont" min="22" max="46" step="1" value="' + S.settings.font + '"></div>' +
       '<div class="switch"><span>مظهر القراءة</span>' +
         '<span class="sizes">' +
-          '<button class="chip' + (S.settings.theme === "light" ? " on" : "") + '" data-th="light">فاتح</button>' +
+          '<button class="chip' + (S.settings.theme === "light" ? " on" : "") + '" data-th="light">أبيض</button>' +
           '<button class="chip' + (S.settings.theme === "sepia" ? " on" : "") + '" data-th="sepia">سيبيا</button>' +
           '<button class="chip' + (S.settings.theme === "dark" ? " on" : "") + '" data-th="dark">ليلي</button>' +
         '</span></div>' +
@@ -597,6 +692,9 @@
     });
     $("#selReciter").addEventListener("change", function () {
       S.settings.reciter = this.value; save(); sheet.hidden = true; render();
+    });
+    $("#tgTaj").addEventListener("click", function () {
+      S.settings.tajweed = !S.settings.tajweed; save(); this.classList.toggle("on", S.settings.tajweed);
     });
     $("#tgAdhan").addEventListener("click", function () {
       S.settings.adhan = !S.settings.adhan; save(); this.classList.toggle("on", S.settings.adhan);
